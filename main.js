@@ -1,10 +1,12 @@
+import {generateDemo} from './demo'
+import {showUpdate} from './updates'
 import Framework7 from 'framework7'
 import Dialog from 'framework7/components/dialog'
 import 'framework7/css'
 import 'framework7/components/dialog/css'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
-import {createIcons,House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers} from 'lucide'
+import {createIcons,House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2} from 'lucide'
 import {catalog,sections,movementIcon,aliases,fixedGear,recommended,variants,equipment,icon,title,defaults} from './workouts'
 import {suggest,identity,kg,historyMatcher} from './progression'
 
@@ -16,8 +18,9 @@ const main=document.querySelector('main')
 const nav=document.querySelector('nav')
 const days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom']
 const today=()=> (new Date().getDay()+6)%7
-const key='ritmo.v1'
-const db=JSON.parse(localStorage.getItem(key)||'null')??{plans:[],history:[],session:null}
+const personalKey='ritmo.v1',demoKey='ritmo.demo.v1'
+let key=localStorage.getItem(demoKey)&&localStorage.getItem('ritmo.mode')==='demo'?demoKey:personalKey
+let db=JSON.parse(localStorage.getItem(key)||'null')??{plans:[],history:[],session:null}
 const dateKey=date=>[date.getFullYear(),date.getMonth()+1,date.getDate()].join('-')
 function updateSchedule(){
   const monday=new Date()
@@ -36,21 +39,133 @@ const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const btn=(label,fn,cls='chipbtn')=>`<button type="button" class="${cls}" data-action="${actions.push(fn)-1}">${label}</button>`
 const primary=(label,fn)=>btn(label,fn,'cta')
 const sub=x=>[x.group,x.gear].filter(Boolean).map(esc).join(' · ')
-const list=(items,edit=false)=>`<ol>${items.map((x,i)=>`<li>${icon(x.gear)}<div>${esc(title(x))}<div class="detail">${sub(x)}</div></div>${edit?btn('Editar',()=>pick(i)):''}</li>`).join('')}</ol>`
+const list=(items,edit=false)=>{
+  const movable=edit&&items.length>1
+  return `<ol class="${movable?'sortable-exercises':''}">${items.map(x=>`<li>
+    ${movable?`<button type="button" class="grip no-swipeback" aria-label="Mover ${esc(title(x))}" title="Arraste ou use as setas para cima e para baixo"><i data-lucide="grip-vertical"></i></button>`:''}
+    ${icon(x.gear)}<div>${esc(title(x))}<div class="detail">${sub(x)}</div></div>
+    ${edit?btn('Editar',()=>pick(items.indexOf(x))):''}</li>`).join('')}</ol>`
+}
+
+function bindExerciseOrder(list){
+  if(!list)return
+  const page=list.closest('.page-content')
+  const items=new Map(Array.from(list.children,(row,i)=>[row,draft.items[i]]))
+  const sync=()=>{draft.items.splice(0,draft.items.length,...Array.from(list.children,row=>items.get(row)))}
+  let drag,frame
+  list.onkeydown=e=>{
+    const grip=e.target.closest('.grip')
+    if(!grip||drag||!['ArrowUp','ArrowDown'].includes(e.key))return
+    e.preventDefault()
+    const row=grip.parentElement
+    if(e.key==='ArrowUp')row.previousElementSibling?.before(row)
+    else row.nextElementSibling?.after(row)
+    sync()
+    grip.focus({preventScroll:true})
+    row.scrollIntoView({block:'nearest'})
+  }
+  function move(){
+    const {row,y,offset}=drag
+    const bounds=page.getBoundingClientRect()
+    const speed=Math.max(0,y-bounds.bottom+64)-Math.max(0,bounds.top+64-y)
+    if(speed)page.scrollTop+=Math.max(-14,Math.min(14,speed/4))
+    row.style.transform=''
+    const center=y-offset+row.offsetHeight/2
+    const before=Array.from(list.children).find(sibling=>{
+      if(sibling===row)return false
+      const box=sibling.getBoundingClientRect()
+      return center<box.top+box.height/2
+    })||null
+    if(before!==row.nextElementSibling)list.insertBefore(row,before)
+    const rect=list.getBoundingClientRect()
+    const top=Math.max(rect.top,Math.min(y-offset,rect.bottom-row.offsetHeight))
+    row.style.transform=`translateY(${top-row.getBoundingClientRect().top}px)`
+  }
+  function scroll(){
+    if(!list.isConnected||!drag)return
+    move()
+    frame=requestAnimationFrame(scroll)
+  }
+  list.onpointerdown=e=>{
+    const grip=e.target.closest('.grip')
+    if(!grip||drag||!e.isPrimary||e.button!==0)return
+    e.preventDefault()
+    const row=grip.parentElement
+    drag={row,id:e.pointerId,y:e.clientY,offset:e.clientY-row.getBoundingClientRect().top}
+    list.setPointerCapture(e.pointerId)
+    row.classList.add('moving')
+    frame=requestAnimationFrame(scroll)
+  }
+  list.onpointermove=e=>{if(drag?.id===e.pointerId)drag.y=e.clientY}
+  list.onpointerup=list.onpointercancel=list.onlostpointercapture=e=>{
+    if(drag?.id!==e.pointerId)return
+    cancelAnimationFrame(frame)
+    if(e.type==='pointerup'){
+      drag.y=e.clientY
+      move()
+      sync()
+    }else{
+      list.append(...Array.from(items.keys()).sort((a,b)=>draft.items.indexOf(items.get(a))-draft.items.indexOf(items.get(b))))
+    }
+    drag.row.classList.remove('moving')
+    drag.row.style.transform=''
+    drag=null
+  }
+}
 let actions=[],day=today(),draft,exercise
 main.onclick=e=>{
   const b=e.target.closest('[data-action]')
   if(b) actions[b.dataset.action]()
 }
 function show(tab,body){
-  main.innerHTML=body
+  const banner=key===demoKey&&tab!==2?btn('Modo de exemplo · Voltar aos meus dados',()=>switchData(personalKey),'demo-banner'):''
+  main.innerHTML=banner+body
   document.querySelector('.page-content').scrollTop=0
   nav.hidden=tab<0
+  showUpdate(tab)
   Array.from(nav.children).forEach((b,i)=>i===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))
-  createIcons({icons:{House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers}})
+  createIcons({icons:{House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2}})
 }
 nav.children[0].onclick=()=>{day=today();home()}
 el('plans').onclick=()=>plans()
+el('settings').onclick=settings
+function switchData(target){
+  key=target
+  db=JSON.parse(localStorage.getItem(key))??{plans:[],history:[],session:null}
+  localStorage.setItem('ritmo.mode',key===demoKey?'demo':'personal')
+  day=today()
+  home()
+}
+function settings(){
+  actions=[]
+  const active=key===demoKey
+  const demo=JSON.parse(localStorage.getItem(demoKey))
+  function generate(){
+    localStorage.setItem(demoKey,JSON.stringify(generateDemo()))
+    switchData(demoKey)
+  }
+  function confirmChange(label,message,action){
+    app.dialog.create({title:label+'?',text:message,buttons:[
+      {text:'Cancelar'},{text:label,color:'red',onClick:action}
+    ]}).open()
+  }
+  show(2,`<header><h1>Configurações</h1></header>
+    <section class="demo-card">
+      <small>${active?'Modo de exemplo ativo':'Meus dados'}</small>
+      <h2>Dados de exemplo</h2>
+      <p>Teste a agenda, o histórico e a progressão de carga com quatro semanas de treinos simulados.</p>
+      <p>Os exemplos ficam separados dos seus dados pessoais neste aparelho.</p>
+      ${demo?`<div class="demo-count">${demo.plans.length} treinos · ${demo.history.length} sessões registradas</div>
+        ${primary(active?'Voltar aos meus dados':'Usar dados de exemplo',()=>switchData(active?personalKey:demoKey))}`:''}
+      ${btn('<i data-lucide="shuffle"></i>'+(demo?'Gerar novos exemplos':'Gerar dados de exemplo'),()=>demo?
+        confirmChange('Gerar novos exemplos','Os exemplos atuais e as alterações feitas no modo de exemplo serão substituídos.',generate):generate(),demo?'wide':'cta')}
+      ${demo?btn('<i data-lucide="trash-2"></i>Excluir dados de exemplo',()=>confirmChange('Excluir exemplos','Isso apaga apenas os treinos e registros do modo de exemplo, incluindo suas alterações.',()=>{
+        localStorage.removeItem(demoKey)
+        if(active)switchData(personalKey)
+        settings()
+      }),'danger'):''}
+    </section>`)
+}
 function plannedSets(x){
   const matches=historyMatcher(x)
   const previous=db.history.findLast(session=>session.rows.some(matches))
@@ -235,6 +350,13 @@ function editor(){
       save();plans()
     })}
     ${db.plans.some(p=>p.id===draft.id)?btn('Excluir treino',()=>app.dialog.confirm('Excluir treino e manter o histórico?',()=>{db.plans=db.plans.filter(p=>p.id!==draft.id);save();plans()}),'wide'):''}`)
+  bindExerciseOrder(main.querySelector('.sortable-exercises'))
+  const saveButton=main.querySelector('.cta')
+  saveButton.onpointerup=e=>{
+    if(e.isPrimary&&e.pointerType==='touch'&&document.elementFromPoint(e.clientX,e.clientY)===saveButton){
+      saveButton.click()
+    }
+  }
   el('name').oninput=e=>draft.name=e.target.value
 }
 let position
@@ -598,6 +720,10 @@ function train(logging=false){
 }
 home()
 setInterval(tick,1000)
+
+
+
+
 
 
 

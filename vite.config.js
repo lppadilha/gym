@@ -3,6 +3,8 @@ import {VitePWA} from 'vite-plugin-pwa'
 
 export default defineConfig({
   plugins: [VitePWA({
+    injectRegister: null,
+    registerType: 'prompt',
     manifest: {
       name: 'Ritmo • Treinos', short_name: 'Ritmo', lang: 'pt-BR',
       id: '/', scope: '/', description: 'Treinos, séries e progressão de cargas.',

@@ -21,6 +21,7 @@ try {
     if(process.env.RITMO_SHOTS)await page.screenshot({path:'dist/'+name+'.png'})
   }
   await check('home')
+  assert.equal(await page.locator('h1').evaluate(el=>getComputedStyle(el).userSelect),'none')
   await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true))
   await page.reload()
   assert.ok(await page.evaluate(()=>Boolean(navigator.serviceWorker.controller)))
@@ -47,6 +48,29 @@ try {
   assert.ok(await previewText.evaluate(e=>e.scrollWidth<=e.clientWidth&&e.clientHeight>32))
   await click('Costas, Bíceps e Ombros')
   await click('Editar')
+  await check('ordering')
+  assert.equal(await page.locator('#name').evaluate(el=>getComputedStyle(el).userSelect),'text')
+  const grips=page.locator('.grip')
+  const first=await grips.first().boundingBox()
+  const third=await grips.nth(2).boundingBox()
+  const touch=await page.context().newCDPSession(page)
+  for(const [type,y] of [['touchStart',first.y],['touchMove',third.y+10],['touchEnd',null]]){
+    await touch.send('Input.dispatchTouchEvent',{type,touchPoints:y===null?[]:[{x:first.x+16,y:y+22}]})
+  }
+  assert.equal(await grips.nth(2).getAttribute('aria-label'),'Mover Puxada alta')
+  await page.getByText('Salvar treino',{exact:true}).scrollIntoViewIfNeeded()
+
+  await page.getByText('Salvar treino',{exact:true}).tap()
+
+  await previewText.waitFor()
+  await page.reload()
+  await click('Treinos')
+  assert.match(await previewText.innerText(),/^Remada sentada, Remada cavalinho, Puxada alta,/)
+  await click('Costas, Bíceps e Ombros')
+  await click('Editar')
+  await page.locator('.sortable-exercises li').nth(2).getByText('Editar').click()
+  await page.locator('.option').filter({hasText:'Puxada alta'}).locator('.lucide-check').waitFor()
+  await click('Cancelar')
   await click('+ Costas')
   await check('back-picker')
   assert.equal(await page.locator('.family .option:not(:has(.gear))').count(),0)
@@ -188,11 +212,41 @@ try {
   await check('past')
   await page.locator('#week button').nth(1).click()
   assert.equal(await page.locator('.overview').count(),0)
+  const personal=await page.evaluate(()=>localStorage.getItem('ritmo.v1'))
+  await click('Configurações')
+  await click('Gerar dados de exemplo')
+  await page.locator('.demo-banner').waitFor()
+  await page.reload()
+  await page.locator('.demo-banner').waitFor()
+  await click('Configurações')
+  await check('settings')
+  await click('Voltar aos meus dados')
+  await click('Configurações')
+  await click('Usar dados de exemplo')
+  await click('Configurações')
+  await click('Gerar novos exemplos')
+  await page.locator('.dialog-button').getByText('Gerar novos exemplos').or(page.locator('.dialog-button').filter({hasText:'Gerar novos exemplos'})).first().click()
+  await page.locator('.demo-banner').waitFor()
+  await click('Configurações')
+  await click('Excluir dados de exemplo')
+  await page.locator('.dialog-button').filter({hasText:'Cancelar'}).click()
+  await page.locator('.dialog').waitFor({state:'hidden'})
+  await click('Excluir dados de exemplo')
+  await page.locator('.dialog-button').filter({hasText:'Excluir exemplos'}).click()
+  await page.getByText('Gerar dados de exemplo',{exact:true}).waitFor()
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ritmo.demo.v1')),null)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ritmo.v1')),personal)
   console.log('Fluxo OK')
 }finally{
   await browser?.close()
   server.httpServer.close()
 }
+
+
+
+
+
+
 
 
 

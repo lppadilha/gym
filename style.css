@@ -4,6 +4,18 @@
   --radius:18px; --control:12px; --space:16px; --touch:44px;
   color-scheme:light;
 }
+@media (any-pointer: coarse), (display-mode: standalone) {
+  #app, #app * {
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-touch-callout:none;
+  }
+  #app :is(input,textarea,select,[contenteditable="true"],[contenteditable="true"] *) {
+    -webkit-user-select:text;
+    user-select:text;
+    -webkit-touch-callout:default;
+  }
+}
 #app,.page {background:var(--paper);color:var(--ink);font:14px/1.45 'Inter Variable',sans-serif;-webkit-font-smoothing:antialiased}
 main,main *,nav,nav * {box-sizing:border-box}
 main {width:min(100%,590px);margin:auto;padding:calc(env(safe-area-inset-top) + 18px) clamp(16px,5vw,24px) calc(92px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
@@ -244,3 +256,21 @@ main .cue {margin:13px 3px 0;font-size:13px}
 .overview span {font-size:12px;color:var(--muted);font-weight:490}
 @media(max-width:355px){.overview span {font-size:11px}}
 .past-session + .past-session {margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+.sortable-exercises {overflow-anchor:none}
+.sortable-exercises li {gap:9px}
+#app .sortable-exercises .grip {margin:0 0 0 -12px;padding:0;width:36px;color:var(--muted);touch-action:none;cursor:grab;user-select:none;-webkit-touch-callout:none}
+.grip svg {pointer-events:none;width:20px;height:20px}
+.sortable-exercises .moving {position:relative;z-index:2;background:var(--card);border-radius:12px;box-shadow:0 5px 18px #20272a29,0 0 0 2px var(--lime)}
+#app .moving .grip {cursor:grabbing;color:var(--leaf)}
+@media(max-width:355px){.sortable-exercises li {gap:6px;font-size:14px}.sortable-exercises .gear {width:30px;height:30px;padding:5px}}
+#app main button:not(.grip) {touch-action:manipulation}
+#app nav button {width:min(31%,180px)}
+.demo-card {background:var(--card);border-radius:var(--radius);padding:18px}
+.demo-card p {margin:12px 0}
+.demo-count {margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-weight:580}
+#app .demo-card .wide {background:var(--soft)}
+#app .demo-banner {width:100%;background:#e3efc5;color:#354f0b;margin-bottom:12px;font-size:13px}
+.update-note {display:flex;align-items:center;gap:5px;background:#283131;color:white;border-radius:15px;padding:7px 5px 7px 14px;margin-bottom:14px}
+.update-note strong {flex:1;font-weight:570;font-size:13px}
+#app .update-note button:first-of-type {background:var(--lime);color:var(--ink);font-size:13px;padding:8px 12px;min-height:38px}
+#app .update-note button:last-child {color:white;width:38px;padding:0;font-size:20px}
