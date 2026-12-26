@@ -146,6 +146,7 @@ try {
       assert.equal(await page.locator('.log').count(),0)
       assert.equal(await page.locator('.guide-weight').textContent(),n===0&&w===45?'A definir':(n===0?w-5:n===1?w:w+2.5).toLocaleString('pt-BR')+' kg')
       await click('Registrar série')
+      assert.equal(await page.locator('.log details').count(),0)
       const weight=page.locator('[name=weight]')
       assert.equal(await weight.inputValue(),[w===45?'':String(w-5),String(w),String(w+2.5)][n])
       if(n===2 && w===55)break

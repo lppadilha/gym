@@ -239,7 +239,6 @@ function home(){
     <section id="hero"><small>${day===today()?'Treino de hoje':days[day]}</small>
     ${past?pastOverview(records):p?workoutOverview(p):db.plans.length?'<h2>Dia de descanso</h2>'+primary('Escolher treino',()=>plans(day)):'<h2>Monte seu primeiro treino</h2><p>Escolha os músculos e monte sua sequência de exercícios.</p>'+primary('+ Criar treino',()=>edit())}</section>`)
 }
-const summary=r=>`${kg(r.weight)} × ${r.reps} · RIR ${r.rir} · Fadiga ${r.fatigue}${r.failure?' · Falha':''}`
 function weekPicker(open){
   const names=['Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado','Domingo']
   const assigned=i=>db.plans.find(p=>p.days.includes(i))
@@ -682,7 +681,6 @@ function train(logging=false){
         <input id="reps" name="reps" type="number" inputmode="numeric" min="0" max="500" placeholder="0" title="Arraste para ajustar ou toque para digitar" required>
         <button type="button" id="more" aria-label="Aumentar repetição"><i data-lucide="plus"></i></button>
       </div>
-      ${last?`<details><summary>Última vez · ${kg(last.weight)} × ${last.reps} reps</summary><p>${rec.reason}</p>${rec.rows.slice().reverse().map(r=>`<p>${new Date(r.time).toLocaleDateString('pt-BR')} · ${summary(r)}</p>`).join('')}</details>`:''}
       ${current.length?'<p class="done">Hoje · '+current.map(r=>kg(r.weight)+' × '+r.reps).join(' → ')+'</p>':''}
     ${feedback('rir','RIR · repetições em reserva',['0','1','2','3','4','5+','Falha muscular'])}
     ${feedback('fatigue','Fadiga',['Baixa','Moderada','Alta'])}
