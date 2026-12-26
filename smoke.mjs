@@ -191,7 +191,7 @@ try {
     }
     if(n<2)await click('OK')
     if(!n){
-      await page.locator('details summary').first().click()
+      assert.equal(await page.getByText('Histórico',{exact:true}).count(),0)
       await check('history')
       await page.locator('#week button').first().click()
       await page.locator('.overview').getByText('Estimativa').waitFor()
@@ -216,8 +216,10 @@ try {
   await click('Configurações')
   await click('Gerar dados de exemplo')
   await page.locator('.demo-banner').waitFor()
+  assert.equal(await page.getByText('Histórico',{exact:true}).count(),0)
   await page.reload()
   await page.locator('.demo-banner').waitFor()
+  assert.equal(await page.getByText('Histórico',{exact:true}).count(),0)
   await click('Configurações')
   await check('settings')
   await click('Voltar aos meus dados')
@@ -227,6 +229,7 @@ try {
   await click('Gerar novos exemplos')
   await page.locator('.dialog-button').getByText('Gerar novos exemplos').or(page.locator('.dialog-button').filter({hasText:'Gerar novos exemplos'})).first().click()
   await page.locator('.demo-banner').waitFor()
+  assert.equal(await page.getByText('Histórico',{exact:true}).count(),0)
   await click('Configurações')
   await click('Excluir dados de exemplo')
   await page.locator('.dialog-button').filter({hasText:'Cancelar'}).click()
@@ -241,14 +244,3 @@ try {
   await browser?.close()
   server.httpServer.close()
 }
-
-
-
-
-
-
-
-
-
-
-

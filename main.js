@@ -221,7 +221,7 @@ function home(){
   const p=db.plans.find(x=>x.days.includes(day))
   updateSchedule()
   const past=day<today()
-  const records=past?db.history.filter(s=>dateKey(new Date(s.time))===dateKey(date)):db.history
+  const records=past?db.history.filter(s=>dateKey(new Date(s.time))===dateKey(date)):[]
   const completed=new Set(db.history.map(s=>dateKey(new Date(s.time))))
   const week=days.map((d,i)=>{
     const n=new Date()
@@ -238,11 +238,7 @@ function home(){
   show(0,`<header><h1><img src="/icon-180.png" alt="">Ritmo</h1><span id="month"><i data-lucide="calendar-days"></i>${date.toLocaleString('pt-BR',{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase())}</span></header>
     <div id="week">${week}</div>
     <section id="hero"><small>${day===today()?'Treino de hoje':days[day]}</small>
-    ${past?pastOverview(records):p?workoutOverview(p):db.plans.length?'<h2>Dia de descanso</h2>'+primary('Escolher treino',()=>plans(day)):'<h2>Monte seu primeiro treino</h2><p>Escolha os músculos e monte sua sequência de exercícios.</p>'+primary('+ Criar treino',()=>edit())}</section>
-    ${historyView(records)}`)
-}
-function historyView(records){
-  return records.length?'<h3>Histórico</h3>'+records.slice().reverse().map(s=>`<details><summary>${esc(s.name)} · ${new Date(s.time).toLocaleDateString('pt-BR')}</summary>${s.rows.map(r=>`<p>${esc(r.label)} · ${r.index+1}ª<br>${summary(r)}</p>`).join('')}</details>`).join(''):''
+    ${past?pastOverview(records):p?workoutOverview(p):db.plans.length?'<h2>Dia de descanso</h2>'+primary('Escolher treino',()=>plans(day)):'<h2>Monte seu primeiro treino</h2><p>Escolha os músculos e monte sua sequência de exercícios.</p>'+primary('+ Criar treino',()=>edit())}</section>`)
 }
 const summary=r=>`${kg(r.weight)} × ${r.reps} · RIR ${r.rir} · Fadiga ${r.fatigue}${r.failure?' · Falha':''}`
 function weekPicker(open){
@@ -720,11 +716,3 @@ function train(logging=false){
 }
 home()
 setInterval(tick,1000)
-
-
-
-
-
-
-
-
