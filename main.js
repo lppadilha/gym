@@ -6,9 +6,9 @@ import 'framework7/css'
 import 'framework7/components/dialog/css'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
-import {createIcons,House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2} from 'lucide'
+import {createIcons,House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2,Wind,BicepsFlexed,Activity,CircleCheck} from 'lucide'
 import {catalog,sections,movementIcon,aliases,fixedGear,recommended,variants,equipment,icon,title,defaults} from './workouts'
-import {suggest,identity,kg,historyMatcher} from './progression'
+import {suggest,identity,kg,historyMatcher,limited} from './progression'
 
 Framework7.use([Dialog])
 const app = new Framework7({el:'#app',name:'Ritmo',theme:'ios',dialog:{buttonCancel:'Cancelar'},darkMode:false,colors:{primary:'#476318'}})
@@ -123,7 +123,7 @@ function show(tab,body){
   nav.hidden=tab<0
   showUpdate(tab)
   Array.from(nav.children).forEach((b,i)=>i===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))
-  createIcons({icons:{House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2}})
+  createIcons({icons:{House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2,Wind,BicepsFlexed,Activity,CircleCheck}})
 }
 nav.children[0].onclick=()=>{day=today();home()}
 el('plans').onclick=()=>plans()
@@ -447,8 +447,43 @@ function tick(){
   const t=Math.floor((Date.now()-db.session.start)/1000)
   el('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 }
-function feedback(name,label,values){
-  return `<fieldset><legend>${label}</legend>${values.map(v=>`<label><input type="radio" name="${name}" value="${v}" required><span>${v==='Falha muscular'?'Falha':v}</span></label>`).join('')}</fieldset>`
+const reasons=[
+  ['planned','circle-check','Sem falha','Parei como planejei'],
+  ['muscle','biceps-flexed','Falha muscular','Não completei a repetição'],
+  ['breath','wind','Falta de fôlego','O fôlego me limitou'],
+  ['form','activity','Perda de técnica','A execução piorou']
+]
+function feedback(){
+  return `<fieldset class="reasons"><legend>Por que você parou?</legend>
+    ${reasons.map(([id,icon,name,hint])=>`<label><input type="radio" name="reason" value="${id}" required>
+      <span><i data-lucide="${icon}"></i><b>${name}</b><em>${hint}</em></span></label>`).join('')}
+    </fieldset>
+    <fieldset class="reserve"><legend>Quantas reps ainda conseguiria fazer? · RIR</legend>
+    ${['0','1','2','3','4','5+'].map(v=>`<label><input type="radio" name="rir" value="${v}" required><span>${v}</span></label>`).join('')}
+    </fieldset>
+    <p id="rir-hint" aria-live="polite">Conte apenas repetições com boa execução.</p>`
+}
+function bindFeedback(){
+  const form=main.querySelector('.log')
+  const hint=el('rir-hint')
+  const reserve=form.querySelector('.reserve')
+  form.onchange=()=>{
+    const reason=form.elements.reason.value
+    const failed=reason==='muscle'
+    const optional=reason==='form'||reason==='breath'
+    reserve.disabled=failed
+    reserve.hidden=failed
+    for(const input of reserve.querySelectorAll('input'))input.required=!optional
+    const rir=form.elements.rir.value
+    hint.textContent=failed?'RIR 0 · Registrado automaticamente por falha muscular.':
+      rir==='0'?'RIR 0 · Nenhuma repetição a mais com boa execução.':
+      rir?'RIR '+rir+' · Restava'+(rir==='1'?' 1 repetição.':'m '+rir+' repetições.'):
+      optional?'RIR opcional se não conseguiu estimar.':'Conte apenas repetições com boa execução.'
+  }
+}
+function effort(row){
+  const label=reasons.find(([id])=>id===row.reason)?.[2]||(row.failure?'Falha muscular':'')
+  return [label,row.rir==null?'':'RIR '+(row.rir>=5?'5+':row.rir)].filter(Boolean).join(' · ')
 }
 function bindLoadControls(){
   const weight=main.querySelector('[name=weight]')
@@ -624,7 +659,7 @@ function train(logging=false){
   const target=s.targets[i]
   const finalSet=index+1>=target
   const prior=current.at(-1)
-  const highEffort=current.some(r=>r.failure||r.fatigue==='Alta'||r.reps<r.min||r.rir===0)
+  const highEffort=current.some(r=>limited(r)||r.reps<r.min||r.rir===0)
   const repeat=!last && prior && !highEffort
   const initial=highEffort?undefined:rec.weight??(repeat?prior.weight:undefined)
   const note=highEffort?'Esforço alto nesta sessão. Descanse e reavalie a carga.':
@@ -654,8 +689,8 @@ function train(logging=false){
       <p class="cue">RIR 2 · Termine a série sentindo que ainda conseguiria fazer mais duas repetições.</p>
       ${primary('Registrar série',()=>train(true))}
       ${current.length?btn(next?'Avançar para o próximo exercício':'Concluir treino',()=>app.dialog.confirm('Continuar somente com as séries já registradas?',advance),'text-action'):''}
-      ${current.length?`<h3>Séries de hoje</h3><ol>${current.map(r=>`<li>${r.index+1}ª · ${kg(r.weight)} × ${r.reps} reps <span>RIR ${r.rir}</span></li>`).join('')}</ol>`:''}
-      ${last?`<p>Última sessão · ${kg(last.weight)} × ${last.reps} reps · RIR ${last.rir}</p>`:''}
+      ${current.length?`<h3>Séries de hoje</h3><ol>${current.map(r=>`<li>${r.index+1}ª · ${kg(r.weight)} × ${r.reps} reps <span>${effort(r)}</span></li>`).join('')}</ol>`:''}
+      ${last?`<p>Última sessão · ${kg(last.weight)} × ${last.reps} reps · ${effort(last)}</p>`:''}
       ${s.rows.length?btn('Desfazer última série',()=>{
         const removed=s.rows.pop()
         s.cursor=s.plan.items.findIndex(item=>identity(item)===removed.id)
@@ -682,20 +717,20 @@ function train(logging=false){
         <button type="button" id="more" aria-label="Aumentar repetição"><i data-lucide="plus"></i></button>
       </div>
       ${current.length?'<p class="done">Hoje · '+current.map(r=>kg(r.weight)+' × '+r.reps).join(' → ')+'</p>':''}
-    ${feedback('rir','RIR · repetições em reserva',['0','1','2','3','4','5+','Falha muscular'])}
-    ${feedback('fatigue','Fadiga',['Baixa','Moderada','Alta'])}
+    ${feedback()}
     <button class="cta" value="${finalSet?'advance':'another'}">${finalSet?forward:another} <i data-lucide="chevron-right"></i></button>
     <button class="text-action" value="${finalSet?'another':'advance'}">${finalSet?another:forward}</button>
     </form>
     ${btn('Voltar à orientação',()=>train(),'text-action')}`)
   tick()
   bindLoadControls()
+  bindFeedback()
   main.querySelector('form').onsubmit=e=>{
     e.preventDefault()
     const f=Object.fromEntries(new FormData(e.target))
-    const failure=f.rir==='Falha muscular'
+    const failure=f.reason==='muscle'
     s.rows.push({id:identity(x),label:title(x)+' · '+x.gear,index,min:x.min,max:x.max,time:Date.now(),
-      weight:Number(f.weight),reps:Number(f.reps),failure,rir:failure?0:parseInt(f.rir),fatigue:f.fatigue})
+      weight:Number(f.weight),reps:Number(f.reps),failure,reason:f.reason,rir:failure?0:f.rir?parseInt(f.rir):null})
     if(e.submitter?.value==='advance')return advance()
     save();train()
   }

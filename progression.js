@@ -12,6 +12,7 @@ export function historyMatcher(x){
 export const kg = n => n.toLocaleString('pt-BR')+' kg'
 
 // Histórico em ordem cronológica. Cada posição tem uma sequência independente.
+export const limited=r=>r.failure||r.fatigue==='Alta'||['muscle','breath','form'].includes(r.reason)
 export function suggest(history,x,index,current=[]){
   const matches=historyMatcher(x)
   const rows=history.flatMap(s=>s.rows.filter(r=>matches(r)&&r.index===index))
@@ -21,17 +22,17 @@ export function suggest(history,x,index,current=[]){
   const hold=reason=>({rows,weight:base,reason})
   if(!base) return hold('Peso corporal. Progrida em repetições dentro da faixa.')
   if(Date.now()-last.time>28*86400000) return {rows,reason:'Pausa longa. Reavalie a carga antes de retomar.'}
-  if(current.some(r=>r.fatigue==='Alta'||r.failure||r.reps<r.min))
+  if(current.some(r=>limited(r)||r.reps<r.min))
     return {rows,reason:'Esforço elevado nesta sessão. Reavalie a carga e descanse antes de continuar.'}
-  if(last.failure||last.fatigue==='Alta'||last.reps<x.min)
+  if(limited(last)||last.reps<x.min)
     return {rows,reason:'A última série ficou abaixo da meta ou teve esforço alto. Reavalie a carga.'}
   const streak=rows.reduce((n,r)=>r.weight===base && r.max===x.max && r.min===x.min &&
-    r.reps>=x.max && r.rir>=1 && !r.failure && r.fatigue!=='Alta' ? n+1 : 0,0)
+    r.reps>=x.max && r.rir>=1 && !limited(r) ? n+1 : 0,0)
   if(streak<2) return hold(streak?'Topo da faixa com reserva uma vez. Confirme em outra sessão.':'Mantenha a carga e busque o topo da faixa com reserva.')
   if(x.step>base*.1) return hold('O incremento disponível supera 10%. Revise o passo antes de subir.')
   const weight=Math.round((base+x.step)*100)/100
   const attempt=rows.findLast(r=>r.weight===weight && r.min===x.min && r.max===x.max)
-  if(streak<3 && attempt && (attempt.failure || attempt.reps<x.min || attempt.fatigue==='Alta'))
+  if(streak<3 && attempt && (limited(attempt) || attempt.reps<x.min))
     return hold(`Na tentativa anterior com ${kg(weight)} houve dificuldade. Confirme uma terceira sessão antes de subir.`)
   return {rows,weight,reason:`${streak} sessões seguidas no topo com reserva. Sugestão de +${kg(x.step)}.`}
 }

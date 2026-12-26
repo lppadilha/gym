@@ -15,7 +15,7 @@ test('pirâmide independente por posição',()=>{
   assert.deepEqual([0,1,2].map(i=>suggest([session,session],x,i).weight),[47.5,50,57.5])
 })
 test('falha, fadiga e reserva',()=>{
-  for(const change of [{failure:true},{fatigue:'Alta'},{reps:7}]){
+  for(const change of [{reason:'form'},{reason:'breath'},{failure:true},{fatigue:'Alta'},{reps:7}]){
     assert.equal(suggest(history({},change),x,0).weight,undefined)
     assert.equal(suggest(history({},{}),x,0,[{...row,...change}]).weight,undefined)
   }
