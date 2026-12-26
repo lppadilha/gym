@@ -118,8 +118,7 @@ main.onclick=e=>{
   if(b) actions[b.dataset.action]()
 }
 function show(tab,body){
-  const banner=key===demoKey&&tab!==2?btn('Modo de exemplo · Voltar aos meus dados',()=>switchData(personalKey),'demo-banner'):''
-  main.innerHTML=banner+body
+  main.innerHTML=body
   document.querySelector('.page-content').scrollTop=0
   nav.hidden=tab<0
   showUpdate(tab)

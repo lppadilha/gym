@@ -269,7 +269,6 @@ main .cue {margin:13px 3px 0;font-size:13px}
 .demo-card p {margin:12px 0}
 .demo-count {margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-weight:580}
 #app .demo-card .wide {background:var(--soft)}
-#app .demo-banner {width:100%;background:#e3efc5;color:#354f0b;margin-bottom:12px;font-size:13px}
 .update-note {display:flex;align-items:center;gap:5px;background:#283131;color:white;border-radius:15px;padding:7px 5px 7px 14px;margin-bottom:14px}
 .update-note strong {flex:1;font-weight:570;font-size:13px}
 #app .update-note button:first-of-type {background:var(--lime);color:var(--ink);font-size:13px;padding:8px 12px;min-height:38px}
