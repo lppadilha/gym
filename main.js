@@ -6,7 +6,7 @@ import 'framework7/css'
 import 'framework7/components/dialog/css'
 import '@fontsource-variable/inter/index.css'
 import './style.css'
-import {createIcons,House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2,Wind,BicepsFlexed,Activity,CircleCheck} from 'lucide'
+import {createIcons,House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2,Wind,BicepsFlexed,Activity,CircleCheck,Pause} from 'lucide'
 import {catalog,sections,movementIcon,aliases,fixedGear,recommended,variants,equipment,icon,title,defaults} from './workouts'
 import {suggest,identity,kg,historyMatcher,limited} from './progression'
 
@@ -123,7 +123,7 @@ function show(tab,body){
   nav.hidden=tab<0
   showUpdate(tab)
   Array.from(nav.children).forEach((b,i)=>i===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))
-  createIcons({icons:{House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2,Wind,BicepsFlexed,Activity,CircleCheck}})
+  createIcons({icons:{House,Dumbbell,CalendarDays,Search,Play,ChevronRight,ChevronLeft,Plus,Check,Minus,Timer,Layers,GripVertical,Settings,Shuffle,Trash2,Wind,BicepsFlexed,Activity,CircleCheck,Pause}})
 }
 nav.children[0].onclick=()=>{day=today();home()}
 el('plans').onclick=()=>plans()
@@ -442,10 +442,92 @@ function start(p){
   save()
   train()
 }
+const idleLimit=15*60*1000
+const pauseBox=el('pause-box')
+function elapsed(s,time=Date.now()){
+  return Math.max(0,(s.pausedAt??time)-s.start-(s.pausedMs??0))
+}
+function clockText(ms){
+  const t=Math.floor(ms/1000)
+  return [Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(v=>String(v).padStart(2,'0')).join(':')
+}
+function pauseWorkout(automatic=false){
+  const s=db.session
+  if(!s||s.pausedAt)return
+  s.pausedAt=automatic?s.lastActivity+idleLimit:Date.now()
+  s.autoPaused=automatic
+  save()
+  tick()
+}
 function tick(){
-  if(!el('clock'))return
-  const t=Math.floor((Date.now()-db.session.start)/1000)
-  el('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
+  const s=db.session
+  if(!s||!el('clock'))return
+  s.lastActivity??=s.rows.at(-1)?.time??s.start
+  const now=Date.now()
+  if(!s.pausedAt&&now-s.lastActivity>=idleLimit)return pauseWorkout(true)
+  el('clock').textContent=clockText(elapsed(s,now))
+  if(!s.pausedAt||document.hidden)return
+  const last=s.rows.at(-1)
+  el('pause-title').textContent=s.autoPaused?'Você ainda está treinando?':'Treino pausado'
+  el('pause-time').textContent=el('clock').textContent
+  const minutes=Math.max(0,Math.floor((now-(last?.time??s.start))/60000))
+  const ago=minutes<1?'há menos de um minuto':minutes<60?'há '+minutes+' min':'há '+formatDuration(minutes)
+  el('pause-info').textContent=(s.autoPaused?'Pausa automática após 15 min sem interação. ':'')+
+    (last?'Última série salva '+ago+'. Ao finalizar, o treino termina no horário dessa série.':'Nenhuma série salva até agora.')
+  el('pause-finish').hidden=!last
+  if(!pauseBox.open)pauseBox.showModal()
+}
+function activity(e){
+  const s=db.session
+  if(!s||!el('clock'))return
+  tick()
+  if(s.pausedAt){
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    return
+  }
+  s.lastActivity=Date.now()
+  save()
+}
+for(const event of ['pointerdown','keydown','input','submit','click'])main.addEventListener(event,activity,true)
+document.addEventListener('visibilitychange',tick)
+window.addEventListener('pageshow',tick)
+pauseBox.oncancel=e=>e.preventDefault()
+el('pause-resume').onclick=()=>{
+  const s=db.session
+  const now=Date.now()
+  s.pausedMs=(s.pausedMs??0)+Math.max(0,now-s.pausedAt)
+  s.lastActivity=now
+  delete s.pausedAt
+  delete s.autoPaused
+  pauseBox.close()
+  save()
+  tick()
+}
+el('pause-finish').onclick=()=>{
+  const s=db.session
+  const last=s.rows.at(-1)
+  if(!last)return
+  pauseBox.close()
+  finishWorkout(s,last.time,last.elapsedMs??Math.max(0,last.time-s.start))
+}
+el('pause-discard').onclick=()=>{
+  if(!window.confirm('Descartar esta sessão e todas as séries registradas nela?'))return
+  pauseBox.close()
+  db.session=null
+  save()
+  home()
+}
+function finishWorkout(s,time,durationMs){
+  db.history.push({
+    name:s.plan.name,heading:planTitle(s.plan).heading,time,rows:s.rows,planId:s.plan.id,
+    exerciseCount:s.plan.items.length,setCount:s.targets.reduce((a,b)=>a+b,0),durationMs
+  })
+  db.session=null
+  save()
+  day=today()
+  home()
+  app.dialog.alert('As séries registradas foram salvas neste aparelho.','Treino concluído')
 }
 const reasons=[
   ['planned','circle-check','Sem falha','Parei como planejei'],
@@ -668,7 +750,7 @@ function train(logging=false){
   const forward=next?'Salvar e ir ao próximo exercício':'Salvar e concluir treino'
   const another=finalSet?'Salvar e fazer série extra':'Salvar e ir à próxima série'
   const progress=(i+1)/s.plan.items.length*100
-  const heading=`<header class="live"><span><i data-lucide="timer"></i><strong id="clock"></strong></span>
+  const heading=`<header class="live">${btn('<i data-lucide="pause"></i><strong id="clock"></strong>',()=>pauseWorkout(),'pause-trigger').replace('<button ','<button aria-label="Pausar treino" ')}
     <small>Exercício ${i+1} de ${s.plan.items.length}</small>
     ${btn('Descartar',()=>app.dialog.confirm('Descartar esta sessão e todas as séries?',()=>{db.session=null;save();home()}))}</header>
     <div class="track"><div style="width:${progress}%"></div></div>
@@ -729,21 +811,14 @@ function train(logging=false){
     e.preventDefault()
     const f=Object.fromEntries(new FormData(e.target))
     const failure=f.reason==='muscle'
-    s.rows.push({id:identity(x),label:title(x)+' · '+x.gear,index,min:x.min,max:x.max,time:Date.now(),
+    s.rows.push({id:identity(x),label:title(x)+' · '+x.gear,index,min:x.min,max:x.max,time:Date.now(),elapsedMs:elapsed(s),
       weight:Number(f.weight),reps:Number(f.reps),failure,reason:f.reason,rir:failure?0:f.rir?parseInt(f.rir):null})
     if(e.submitter?.value==='advance')return advance()
     save();train()
   }
   function advance(){
     if(next){s.cursor++;save();train();return}
-    const time=Date.now()
-    db.history.push({
-      name:s.plan.name,heading:planTitle(s.plan).heading,time,rows:s.rows,planId:s.plan.id,
-      exerciseCount:s.plan.items.length,setCount:s.targets.reduce((a,b)=>a+b,0),durationMs:time-s.start
-    })
-    db.session=null
-    save();home()
-    app.dialog.alert('Todas as séries foram salvas neste aparelho.','Treino concluído')
+    finishWorkout(s,Date.now(),elapsed(s))
   }
 }
 home()
